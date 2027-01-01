@@ -411,11 +411,10 @@ class PilotHUD(QWidget):
         if not right_gap and not left_gap:
             return
 
-        # Pick the gap the user is currently docked near (default: right gap between icons and system tray)
+        # Pick the gap the user is currently docked on (left of Start vs right of icons)
         gap = right_gap
-        if left_gap and (not right_gap or self._taskbar_x < left_gap[1]):
-            if (left_gap[1] - left_gap[0]) >= 110:
-                gap = left_gap
+        if left_gap and self._taskbar_x < left_gap[1]:
+            gap = left_gap
         if not gap:
             return
 
@@ -866,13 +865,14 @@ class PilotHUD(QWidget):
                 self._drag_offset = self._press_global - self.pos()
                 self._moved_during_press = False
                 set_acrylic_drag_mode(int(self.winId()), True, tint_abgr=_HUD_TINT_ABGR)
-                # Use native Windows 11 OS drag for 144Hz zero-lag movement
-                wh = self.windowHandle()
-                if wh is not None and wh.startSystemMove():
-                    self._moved_during_press = True
-                    QTimer.singleShot(60, self._finish_system_drag)
-                    event.accept()
-                    return
+                # Use native OS drag only when expanded (Windows clamps startSystemMove above the taskbar)
+                if self._expanded:
+                    wh = self.windowHandle()
+                    if wh is not None and wh.startSystemMove():
+                        self._moved_during_press = True
+                        QTimer.singleShot(60, self._finish_system_drag)
+                        event.accept()
+                        return
         super().mousePressEvent(event)
 
     def _finish_system_drag(self) -> None:
@@ -916,10 +916,21 @@ class PilotHUD(QWidget):
             screen = QApplication.primaryScreen()
             avail = screen.availableGeometry()
             full = screen.geometry()
-            if self._position_mode == "taskbar" and not self._expanded:
+            if not self._expanded:
                 nx = max(full.left() + 6, min(full.right() - self.width() - 6, gp.x() - self._drag_offset.x()))
-                self.move(nx, self.y())
-                self._taskbar_x = nx
+                ny = max(avail.top() + 6, min(full.bottom() - self.height() - 2, gp.y() - self._drag_offset.y()))
+                # Snap gently into the taskbar vertical center when near the taskbar
+                taskbar_h = max(40, full.bottom() - avail.bottom())
+                if ny >= avail.bottom() - 18:
+                    ny = avail.bottom() + max(2, (taskbar_h - self.height()) // 2)
+                    self._position_mode = "taskbar"
+                    self._float_above_taskbar = False
+                    self._taskbar_x = nx
+                else:
+                    self._position_mode = "top_right"
+                    self._right_x = nx + self.width()
+                    self._top_y = ny
+                self.move(nx, ny)
             else:
                 nx = max(avail.left() + 6, min(avail.right() - self.width() - 6, gp.x() - self._drag_offset.x()))
                 ny = max(avail.top() + 6, min(avail.bottom() - self.height() - 6, gp.y() - self._drag_offset.y()))
@@ -932,8 +943,10 @@ class PilotHUD(QWidget):
         if self._drag_offset is not None:
             set_acrylic_drag_mode(int(self.winId()), False, tint_abgr=_HUD_TINT_ABGR)
             was_click = not self._moved_during_press
-            if self._position_mode == "taskbar" and not self._expanded and self._moved_during_press:
-                self.config.set(int(self._taskbar_x), "hud", "taskbar_x")
+            if not self._expanded and self._moved_during_press:
+                self.config.set(self._position_mode, "hud", "position")
+                if self._position_mode == "taskbar":
+                    self.config.set(int(self._taskbar_x), "hud", "taskbar_x")
             self._drag_offset = None
             self._press_global = None
             if was_click and not self._expanded:
