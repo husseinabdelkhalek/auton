@@ -989,31 +989,54 @@ class PilotHUD(QWidget):
             self.feed_lay.insertWidget(self.feed_lay.count() - 1, lbl)
             return
 
-        card = QFrame(self.feed_container)
+        row_wrap = QWidget(self.feed_container)
+        row_wrap.setStyleSheet("background: transparent; border: none;")
+        row_lay = QHBoxLayout(row_wrap)
+        row_lay.setContentsMargins(0, 1, 0, 1)
+        row_lay.setSpacing(0)
+
+        card = QFrame(row_wrap)
         if role == "user":
+            sender_lbl_txt = f"أنت  ·  {ts}" if ts else "أنت"
+            sender_col = "#64D2FF"
             card.setStyleSheet(
-                "QFrame { background: rgba(255, 255, 255, 0.13); border: 1px solid rgba(255, 255, 255, 0.14);"
-                "border-radius: 11px; }"
+                "QFrame { background: rgba(10, 132, 255, 0.22); border: 1px solid rgba(10, 132, 255, 0.45);"
+                "border-radius: 12px; border-bottom-right-radius: 4px; }"
             )
         elif role == "answer":
+            sender_lbl_txt = f"إجابتك  ·  {ts}" if ts else "إجابتك"
+            sender_col = "#30D158"
             card.setStyleSheet(
-                "QFrame { background: rgba(50, 215, 75, 0.10); border: 1px solid rgba(50, 215, 75, 0.22);"
-                "border-radius: 11px; }"
+                "QFrame { background: rgba(48, 209, 88, 0.14); border: 1px solid rgba(48, 209, 88, 0.34);"
+                "border-radius: 12px; border-bottom-right-radius: 4px; }"
             )
         elif role == "question":
+            sender_lbl_txt = f"سؤال من Auton  ·  {ts}" if ts else "سؤال من Auton"
+            sender_col = "#FFD60A"
             card.setStyleSheet(
-                "QFrame { background: rgba(255, 214, 10, 0.08); border: 1px solid rgba(255, 214, 10, 0.22);"
-                "border-radius: 11px; }"
+                "QFrame { background: rgba(255, 214, 10, 0.10); border: 1px solid rgba(255, 214, 10, 0.28);"
+                "border-radius: 12px; border-bottom-left-radius: 4px; }"
             )
         else:
+            sender_lbl_txt = f"Auton  ·  {ts}" if ts else "Auton"
+            sender_col = "#30D158"
             card.setStyleSheet(
-                "QFrame { background: rgba(255, 255, 255, 0.055); border: 1px solid rgba(255, 255, 255, 0.08);"
-                "border-radius: 11px; }"
+                "QFrame { background: rgba(255, 255, 255, 0.065); border: 1px solid rgba(255, 255, 255, 0.13);"
+                "border-radius: 12px; border-bottom-left-radius: 4px; }"
             )
 
         lay = QVBoxLayout(card)
-        lay.setContentsMargins(10, 7, 10, 7)
-        lay.setSpacing(2)
+        lay.setContentsMargins(10, 6, 10, 7)
+        lay.setSpacing(3)
+
+        hdr = QLabel(sender_lbl_txt, card)
+        hdr.setStyleSheet(
+            f"color: {sender_col}; font-size: 9.5px; font-weight: 600; border: none; background: transparent;"
+        )
+        hdr.setAlignment(
+            Qt.AlignmentFlag.AlignRight if role in ("user", "answer") else Qt.AlignmentFlag.AlignLeft
+        )
+        lay.addWidget(hdr)
 
         body = QLabel(_linkify_html(text), card)
         body.setWordWrap(True)
@@ -1023,7 +1046,14 @@ class PilotHUD(QWidget):
         body.setStyleSheet("color: #F5F5F7; font-size: 11.5px; border: none; background: transparent;")
         lay.addWidget(body)
 
-        self.feed_lay.insertWidget(self.feed_lay.count() - 1, card)
+        if role in ("user", "answer"):
+            row_lay.addSpacing(34)
+            row_lay.addWidget(card, 1)
+        else:
+            row_lay.addWidget(card, 1)
+            row_lay.addSpacing(34)
+
+        self.feed_lay.insertWidget(self.feed_lay.count() - 1, row_wrap)
 
     def _scroll_bottom(self) -> None:
         sb = self.scroll.verticalScrollBar()

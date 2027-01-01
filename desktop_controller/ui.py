@@ -326,6 +326,7 @@ class PilotSettingsWindow(QWidget):
     _hotkey_toggle_sig = pyqtSignal()
     _mem_updated_sig = pyqtSignal(dict)
     _confirm_sig = pyqtSignal(str, str, object, object)
+    _voice_text_sig = pyqtSignal(str)
 
     def __init__(self, start_minimized: bool = False) -> None:
         super().__init__(None)
@@ -420,6 +421,7 @@ class PilotSettingsWindow(QWidget):
             config=self.config,
             steering=self.steering,
             execute_tool_fn=self.bridge.handle_action,
+            on_transcript=lambda txt: self._voice_text_sig.emit(txt),
         )
 
         self.hud = PilotHUD(
@@ -508,6 +510,7 @@ class PilotSettingsWindow(QWidget):
         self._hotkey_toggle_sig.connect(self.hud.toggle, Qt.ConnectionType.QueuedConnection)
         self._mem_updated_sig.connect(self._on_mem_refreshed, Qt.ConnectionType.QueuedConnection)
         self._confirm_sig.connect(self._show_confirm_dialog_main, Qt.ConnectionType.QueuedConnection)
+        self._voice_text_sig.connect(self._on_voice_transcript, Qt.ConnectionType.QueuedConnection)
         self.updater.status_changed.connect(self._on_update_status, Qt.ConnectionType.QueuedConnection)
         self.updater.update_available.connect(self._on_update_available, Qt.ConnectionType.QueuedConnection)
         self.updater.download_progress.connect(self._on_update_progress, Qt.ConnectionType.QueuedConnection)
@@ -1712,6 +1715,13 @@ class PilotSettingsWindow(QWidget):
 
         lay.addLayout(act_row)
         dlg.exec()
+
+    def _on_voice_transcript(self, text: str) -> None:
+        clean = str(text or "").strip()
+        if not clean:
+            return
+        self.hud.expand(focus_input=False)
+        self._on_hud_submit(clean)
 
     def _on_hud_submit(self, text: str, images: list[str] | None = None) -> None:
         imgs = [str(p).strip() for p in (images or []) if str(p).strip()]
