@@ -53,6 +53,63 @@ class _MONITORINFO(ctypes.Structure):
     ]
 
 
+def _query_taskbar_free_gaps(dpr: float) -> tuple[tuple[int, int] | None, tuple[int, int] | None]:
+    """Return ((left_gap_start, left_gap_end), (right_gap_start, right_gap_end)) in logical pixels.
+
+    Uses Win32 child window rects of Shell_TrayWnd (Start, MSTaskListWClass, TrayNotifyWnd)
+    so the Auton capsule automatically shifts and shrinks as taskbar icons grow.
+    """
+    try:
+        tray = _user32.FindWindowW("Shell_TrayWnd", None)
+        if not tray:
+            return None, None
+        tr = wt.RECT()
+        if not _user32.GetWindowRect(tray, ctypes.byref(tr)):
+            return None, None
+
+        scale = dpr if dpr > 0 else 1.0
+        tray_l = int(round(tr.left / scale))
+        tray_r = int(round(tr.right / scale))
+
+        start_hwnd = _user32.FindWindowExW(tray, None, "Start", None)
+        notify_hwnd = _user32.FindWindowExW(tray, None, "TrayNotifyWnd", None)
+        rebar_hwnd = _user32.FindWindowExW(tray, None, "ReBarWindow32", None)
+        tasklist_hwnd = None
+        if rebar_hwnd:
+            sw_hwnd = _user32.FindWindowExW(rebar_hwnd, None, "MSTaskSwWClass", None)
+            if sw_hwnd:
+                tasklist_hwnd = _user32.FindWindowExW(sw_hwnd, None, "MSTaskListWClass", None)
+
+        icons_right = None
+        if tasklist_hwnd:
+            r = wt.RECT()
+            if _user32.GetWindowRect(tasklist_hwnd, ctypes.byref(r)) and r.right > r.left:
+                icons_right = int(round(r.right / scale))
+        elif rebar_hwnd:
+            r = wt.RECT()
+            if _user32.GetWindowRect(rebar_hwnd, ctypes.byref(r)) and r.right > r.left:
+                icons_right = int(round(r.right / scale))
+
+        notify_left = None
+        if notify_hwnd:
+            r = wt.RECT()
+            if _user32.GetWindowRect(notify_hwnd, ctypes.byref(r)) and r.right > r.left:
+                notify_left = int(round(r.left / scale))
+
+        start_left = None
+        if start_hwnd:
+            r = wt.RECT()
+            if _user32.GetWindowRect(start_hwnd, ctypes.byref(r)) and r.right > r.left:
+                start_left = int(round(r.left / scale))
+
+        left_gap = (tray_l + 8, start_left - 12) if start_left is not None and start_left - 12 > tray_l + 8 else None
+        right_end = (notify_left - 12) if notify_left is not None else (tray_r - 220)
+        right_gap = (icons_right + 12, right_end) if icons_right is not None else None
+        return left_gap, right_gap
+    except Exception:
+        return None, None
+
+
 def _is_foreground_fullscreen() -> bool:
     """Return True if another app currently covers the entire monitor (e.g. YouTube/game/F11 fullscreen)."""
     try:
@@ -252,6 +309,9 @@ class PilotHUD(QWidget):
         self._voice_active = False
 
         self._expanded = False
+        self._compact_w = self.COMPACT_W
+        self._mini_mode = False
+        self._float_above_taskbar = False
         self._hidden = not bool(self.config.get("hud", "enabled", default=True))
         self._hidden_for_fullscreen = False
         self._last_rendered_id = -1
@@ -326,6 +386,8 @@ class PilotHUD(QWidget):
             self.show()
 
         if self._position_mode == "taskbar" and self.isVisible():
+            if not self._expanded and self._drag_offset is None:
+                self._adapt_taskbar_fit()
             try:
                 _user32.SetWindowPos(
                     wt.HWND(int(self.winId())),
@@ -335,6 +397,58 @@ class PilotHUD(QWidget):
                 )
             except Exception:
                 pass
+
+    def _adapt_taskbar_fit(self) -> None:
+        """Dynamically shift and shrink the collapsed taskbar capsule so it never covers taskbar icons."""
+        if self._expanded or self._position_mode != "taskbar":
+            return
+        screen = QApplication.primaryScreen()
+        if not screen:
+            return
+        dpr = float(screen.devicePixelRatio() or 1.0)
+        left_gap, right_gap = _query_taskbar_free_gaps(dpr)
+        if not right_gap and not left_gap:
+            return
+
+        # Pick the gap the user is currently docked near (default: right gap between icons and system tray)
+        gap = right_gap
+        if left_gap and (not right_gap or self._taskbar_x < left_gap[1]):
+            if (left_gap[1] - left_gap[0]) >= 110:
+                gap = left_gap
+        if not gap:
+            return
+
+        gap_l, gap_r = gap
+        avail_w = max(0, gap_r - gap_l)
+
+        if avail_w < 104:
+            # Taskbar is completely full — float cleanly right above the taskbar corner
+            new_float = True
+            new_mini = False
+            new_w = self.COMPACT_W
+        elif avail_w < 178:
+            # Tight gap — switch to ultra-compact mini pill (dot + AI switcher + mic + expand)
+            new_float = False
+            new_mini = True
+            new_w = max(104, min(142, avail_w))
+        else:
+            # Comfortable gap — smoothly shrink between 178px and 310px as icons grow
+            new_float = False
+            new_mini = False
+            new_w = min(self.COMPACT_W, avail_w)
+
+        if new_mini != self._mini_mode:
+            self._mini_mode = new_mini
+            self.c_input.setVisible(not new_mini)
+
+        self._compact_w = new_w
+        self._float_above_taskbar = new_float
+
+        target = self._target_rect(False, gap=gap)
+        cur = self.geometry()
+        if cur != target:
+            self.setFixedSize(target.size())
+            self.move(target.topLeft())
 
     def set_position_mode(self, mode: str) -> None:
         m = mode.strip().lower()
@@ -350,8 +464,8 @@ class PilotHUD(QWidget):
         self.move(r.topLeft())
         self._reassert_topmost_if_taskbar()
 
-    def _target_rect(self, expanded: bool) -> QRect:
-        w = self.EXPANDED_W if expanded else self.COMPACT_W
+    def _target_rect(self, expanded: bool, gap: tuple[int, int] | None = None) -> QRect:
+        w = self.EXPANDED_W if expanded else self._compact_w
         h = self.EXPANDED_H if expanded else self.COMPACT_H
         screen = QApplication.primaryScreen()
         avail = screen.availableGeometry()
@@ -360,11 +474,20 @@ class PilotHUD(QWidget):
         if self._position_mode == "taskbar":
             taskbar_h = max(40, full.bottom() - avail.bottom())
             if not expanded:
-                nx = max(full.left() + 8, min(full.right() - w - 8, self._taskbar_x))
+                if self._float_above_taskbar:
+                    nx = avail.right() - w - 12
+                    ny = avail.bottom() - h - 8
+                    return QRect(nx, ny, w, h)
+                if gap is not None:
+                    gap_l, gap_r = gap
+                    nx = max(gap_l, min(gap_r - w, self._taskbar_x))
+                else:
+                    nx = max(full.left() + 8, min(full.right() - w - 8, self._taskbar_x))
                 ny = avail.bottom() + max(2, (taskbar_h - h) // 2)
                 return QRect(nx, ny, w, h)
             # Expanded popover floats cleanly right above the taskbar aligned with the capsule
-            nx = max(avail.left() + 10, min(avail.right() - w - 10, self._taskbar_x - (w - self.COMPACT_W) // 2))
+            anchor_x = self.x() if self.isVisible() else self._taskbar_x
+            nx = max(avail.left() + 10, min(avail.right() - w - 10, anchor_x - (w - self._compact_w) // 2))
             ny = max(avail.top() + 10, avail.bottom() - h - 10)
             return QRect(nx, ny, w, h)
 
