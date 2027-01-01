@@ -309,6 +309,7 @@ class PilotHUD(QWidget):
         self._voice_active = False
 
         self._expanded = False
+        self._menu_open = False
         self._compact_w = self.COMPACT_W
         self._mini_mode = False
         self._float_above_taskbar = False
@@ -371,7 +372,7 @@ class PilotHUD(QWidget):
             self.show()
 
     def _reassert_topmost_if_taskbar(self) -> None:
-        if self._hidden:
+        if self._hidden or self._menu_open:
             return
 
         if _is_foreground_fullscreen():
@@ -1469,6 +1470,7 @@ class PilotHUD(QWidget):
             return
         backends = self.list_ai_backends_fn()
         menu = QMenu(self)
+        menu.setWindowFlags(menu.windowFlags() | Qt.WindowType.WindowStaysOnTopHint)
         menu.setStyleSheet(
             "QMenu { background: #1d1d21; color: #F5F5F7; border: 1px solid rgba(255, 255, 255, 0.16);"
             "border-radius: 10px; padding: 5px; font-size: 11.5px; }"
@@ -1491,4 +1493,10 @@ class PilotHUD(QWidget):
         act_cfg.triggered.connect(self.on_open_settings)
 
         pos = anchor_btn.mapToGlobal(QPoint(0, anchor_btn.height() + 4))
-        menu.exec(pos)
+        self._menu_open = True
+        try:
+            self.raise_()
+            self.activateWindow()
+            menu.exec(pos)
+        finally:
+            self._menu_open = False

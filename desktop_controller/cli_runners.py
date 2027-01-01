@@ -115,6 +115,8 @@ class ExternalCliRunner:
         self._proc: subprocess.Popen[str] | None = None
         self._running = False
         self._active_spec: CliToolSpec | None = None
+        self._opencode_free_models_cache: list[str] | None = None
+        self._opencode_preferred_free: str = ""
 
     @property
     def is_running(self) -> bool:
@@ -183,52 +185,140 @@ class ExternalCliRunner:
         t.start()
         return True
 
-    def _run_worker(self, spec: CliToolSpec, exe: str, prompt: str) -> None:
-        args = spec.build_args(exe, prompt)
-        collected: list[str] = []
+    def _get_opencode_free_models(self, exe: str) -> list[str]:
+        if self._opencode_free_models_cache is not None:
+            return list(self._opencode_free_models_cache)
+        models: list[str] = []
         try:
-            env = os.environ.copy()
-            env["PYTHONUTF8"] = "1"
-            env["NO_COLOR"] = "1"
-
-            proc = subprocess.Popen(
-                args,
+            res = subprocess.run(
+                [exe, "models"],
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                env=env,
+                timeout=12.0,
                 creationflags=CREATE_NO_WINDOW,
             )
-            with self._lock:
-                self._proc = proc
-
-            assert proc.stdout is not None
-            for raw_line in proc.stdout:
-                line = _ANSI_RE.sub("", raw_line).strip()
-                if not line:
+            for raw in (res.stdout or "").splitlines():
+                m = _ANSI_RE.sub("", raw).strip()
+                if not m or " " in m or "/" not in m:
                     continue
-                collected.append(line)
-                if len(collected) <= 4 or len(collected) % 3 == 0:
-                    self.steering.set_status("working", step=f"{spec.label} · {line[:55]}")
+                low = m.lower()
+                if low.endswith("-free") or low.endswith(":free") or low == "opencode/big-pickle":
+                    models.append(m)
+        except Exception:
+            pass
 
-            rc = proc.wait()
-            final_text = "\n".join(collected[-25:]).strip()
-            if rc == 0:
-                if final_text:
-                    self.steering.add_timeline("agent", final_text[:1500])
-                else:
-                    self.steering.add_timeline("agent", f"تم التنفيذ بنجاح عبر {spec.label}.")
-                self.steering.set_status("done", f"انتهى ({spec.label})")
+        # Prioritize fast, capable free models first
+        priority_keywords = ("deepseek", "mimo", "nemotron", "big-pickle", "crux", "hy4")
+
+        def _rank(name: str) -> tuple[int, str]:
+            low = name.lower()
+            for idx, kw in enumerate(priority_keywords):
+                if kw in low:
+                    return (idx, low)
+            return (99, low)
+
+        models = sorted(dict.fromkeys(models), key=_rank)
+        self._opencode_free_models_cache = models
+        return list(models)
+
+    def _run_once(self, spec: CliToolSpec, args: list[str], model_label: str = "") -> tuple[int, str]:
+        collected: list[str] = []
+        env = os.environ.copy()
+        env["PYTHONUTF8"] = "1"
+        env["NO_COLOR"] = "1"
+
+        proc = subprocess.Popen(
+            args,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            creationflags=CREATE_NO_WINDOW,
+        )
+        with self._lock:
+            self._proc = proc
+
+        assert proc.stdout is not None
+        tag = f"{spec.label} ({model_label})" if model_label else spec.label
+        for raw_line in proc.stdout:
+            line = _ANSI_RE.sub("", raw_line).strip()
+            if not line:
+                continue
+            collected.append(line)
+            if len(collected) <= 4 or len(collected) % 3 == 0:
+                self.steering.set_status("working", step=f"{tag} · {line[:50]}")
+
+        rc = proc.wait()
+        return rc, "\n".join(collected[-25:]).strip()
+
+    @staticmethod
+    def _looks_like_quota_or_model_error(rc: int, text: str) -> bool:
+        low = text.lower()
+        error_markers = (
+            "tokens exhausted",
+            "rate limit",
+            "quota",
+            "insufficient",
+            "credit",
+            "429",
+            "402",
+            "unauthorized",
+            "model not found",
+            "error:",
+        )
+        return rc != 0 or any(m in low for m in error_markers)
+
+    def _run_worker(self, spec: CliToolSpec, exe: str, prompt: str) -> None:
+        try:
+            # For OpenCode, if we already switched to a working free model earlier, use it directly
+            if spec.backend_id == "opencode" and self._opencode_preferred_free:
+                m_used = self._opencode_preferred_free
+                args = [exe, "run", "--auto", "-m", m_used, prompt]
+                rc, final_text = self._run_once(spec, args, model_label=m_used.split("/")[-1])
+            else:
+                args = spec.build_args(exe, prompt)
+                rc, final_text = self._run_once(spec, args)
+
+            # Automatic fallback to OpenCode free models if default model is exhausted / errored
+            if spec.backend_id == "opencode" and self._looks_like_quota_or_model_error(rc, final_text):
+                free_models = self._get_opencode_free_models(exe)
+                for fm in free_models[:4]:
+                    if fm == self._opencode_preferred_free:
+                        continue
+                    short_name = fm.split("/")[-1]
+                    self.steering.set_status(
+                        "working",
+                        step=f"الموديل الأساسي ممتلئ · جاري التبديل تلقائياً لـ {short_name}...",
+                    )
+                    rc, final_text = self._run_once(
+                        spec,
+                        [exe, "run", "--auto", "-m", fm, prompt],
+                        model_label=short_name,
+                    )
+                    if not self._looks_like_quota_or_model_error(rc, final_text) and final_text:
+                        self._opencode_preferred_free = fm
+                        break
+
+            if rc == 0 and final_text and not self._looks_like_quota_or_model_error(rc, final_text):
+                self.steering.add_timeline("agent", final_text[:1500])
+                self.steering.set_status("done", step=f"انتهى ({spec.label})")
+            elif rc == 0 and not final_text:
+                self.steering.add_timeline("agent", f"تم التنفيذ بنجاح عبر {spec.label}.")
+                self.steering.set_status("done", step=f"انتهى ({spec.label})")
             else:
                 err_preview = final_text[-400:] if final_text else f"exit code {rc}"
                 self.steering.add_timeline("warn", f"تعذر إكمال المهمة عبر {spec.label}: {err_preview}")
-                self.steering.set_status("idle", "جاهز")
+                self.steering.set_status("idle", step="جاهز")
         except Exception as exc:
             self.steering.add_timeline("warn", f"خطأ أثناء تشغيل {spec.label}: {exc}")
-            self.steering.set_status("idle", "جاهز")
+            self.steering.set_status("idle", step="جاهز")
         finally:
             with self._lock:
                 self._proc = None
