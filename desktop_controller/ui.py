@@ -51,6 +51,7 @@ from .bridge import DesktopBridge
 from .cli_runners import ExternalCliRunner, detect_installed_cli_backends
 from .config import EXTENSION_DIR, ConfigManager
 from .hud import PilotHUD, StatusDot
+from .i18n import get_lang, is_rtl, t
 from .icon_gen import generate_icons
 from .icons_svg import svg_icon, svg_pixmap
 from .mcp_clients import connect_all_detected_clients, get_universal_mcp_snippet, list_ai_clients
@@ -336,6 +337,7 @@ class PilotSettingsWindow(QWidget):
         self._icon_png_path = icon_png
 
         self.config = ConfigManager()
+        self._lang = get_lang(self.config)
         self._closing = False
         self._applying_update = False
         self._f12_was_down = False
@@ -565,7 +567,20 @@ class PilotSettingsWindow(QWidget):
 
         hdr.addStretch(1)
 
-        self.pin_btn = self._chrome_btn("pin", "تثبيت النافذة بالأعلى")
+        self.lang_btn = QPushButton("EN" if self._lang == "ar" else "عربي", self)
+        self.lang_btn.setFixedHeight(26)
+        self.lang_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.lang_btn.setToolTip("Switch Language / تغيير اللغة (العربية / English)")
+        self.lang_btn.clicked.connect(self._toggle_language)
+        self.lang_btn.setStyleSheet(
+            "QPushButton { color: rgba(235, 235, 245, 0.85); background: rgba(255, 255, 255, 0.08);"
+            "border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 7px;"
+            "padding: 1px 9px; font-size: 10.5px; font-weight: 600; }"
+            "QPushButton:hover { background: rgba(255, 255, 255, 0.16); }"
+        )
+        hdr.addWidget(self.lang_btn)
+
+        self.pin_btn = self._chrome_btn("pin", "تثبيت النافذة بالأعلى" if self._lang == "ar" else "Always on top")
         self.pin_btn.clicked.connect(self._toggle_pin)
         self._refresh_pin_btn()
         hdr.addWidget(self.pin_btn)
@@ -615,15 +630,17 @@ class PilotSettingsWindow(QWidget):
         # ---- 2. Segmented Tab Bar ----
         self.tab_seg = SegmentedControl(
             [
-                ("control", "التحكم", "sliders"),
-                ("assistant", "المساعد", "sparkles"),
-                ("apps", "التطبيقات", "grid"),
-                ("activity", "السجل", "activity"),
+                ("control", t("tab_control", self._lang), "sliders"),
+                ("assistant", t("tab_assistant", self._lang), "sparkles"),
+                ("apps", t("tab_apps", self._lang), "grid"),
+                ("activity", t("tab_activity", self._lang), "activity"),
             ],
             initial="control",
             parent=self,
         )
-        self.tab_seg.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        self.tab_seg.setLayoutDirection(
+            Qt.LayoutDirection.RightToLeft if is_rtl(self._lang) else Qt.LayoutDirection.LeftToRight
+        )
         self.tab_seg.changed.connect(self._on_tab_changed)
         root_lay.addWidget(self.tab_seg)
 
@@ -637,7 +654,7 @@ class PilotSettingsWindow(QWidget):
 
     def _switch_row(self, label_text: str, initial: bool, on_change: Callable[[bool], None], sub_text: str = "") -> QWidget:
         w = QWidget()
-        w.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        w.setLayoutDirection(Qt.LayoutDirection.RightToLeft if is_rtl(self._lang) else Qt.LayoutDirection.LeftToRight)
         w.setStyleSheet("background: transparent; border: none;")
         lay = QHBoxLayout(w)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -662,7 +679,7 @@ class PilotSettingsWindow(QWidget):
 
     def _build_control_tab(self) -> QWidget:
         page = QWidget()
-        page.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        page.setLayoutDirection(Qt.LayoutDirection.RightToLeft if is_rtl(self._lang) else Qt.LayoutDirection.LeftToRight)
         lay = QVBoxLayout(page)
         lay.setContentsMargins(0, 4, 0, 0)
         lay.setSpacing(12)
@@ -670,9 +687,9 @@ class PilotSettingsWindow(QWidget):
         # Control mode segmented bar
         self.mode_seg = SegmentedControl(
             [
-                ("full_control", "تحكم كامل", None),
-                ("view_only", "مشاهدة فقط", None),
-                ("off", "إيقاف", None),
+                ("full_control", t("mode_full", self._lang), None),
+                ("view_only", t("mode_view", self._lang), None),
+                ("off", t("mode_off", self._lang), None),
             ],
             initial=self.config.mode,
             parent=page,
@@ -683,11 +700,11 @@ class PilotSettingsWindow(QWidget):
         # Permissions inset group
         perm_group = GlassGroup(page)
         perm_specs = [
-            ("allow_screen", "رؤية الشاشة والبحث الذكي", "تحليل يوتيوب والمواقع وقراءة الشاشة"),
-            ("allow_mouse", "الماوس وعناصر الواجهة", "التحكم التلقائي بالأزرار والنوافذ"),
-            ("allow_keyboard", "لوحة المفاتيح واللصق السريع", "كتابة النصوص والاختصارات"),
-            ("allow_launch_apps", "فتح التطبيقات والروابط", "تشغيل البرامج والمواقع المطلوبة"),
-            ("allow_commands", "أوامر النظام في الخلفية", "تنفيذ أوامر PowerShell بدون نوافذ"),
+            ("allow_screen", t("perm_screen", self._lang), t("perm_screen_sub", self._lang)),
+            ("allow_mouse", t("perm_mouse", self._lang), t("perm_mouse_sub", self._lang)),
+            ("allow_keyboard", t("perm_keyboard", self._lang), t("perm_keyboard_sub", self._lang)),
+            ("allow_launch_apps", t("perm_launch", self._lang), t("perm_launch_sub", self._lang)),
+            ("allow_commands", t("perm_commands", self._lang), t("perm_commands_sub", self._lang)),
         ]
         for key, title, sub in perm_specs:
             perm_group.add_row(
@@ -705,7 +722,7 @@ class PilotSettingsWindow(QWidget):
         upd_group = GlassGroup(page)
 
         upd_top = QWidget()
-        upd_top.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        upd_top.setLayoutDirection(Qt.LayoutDirection.RightToLeft if is_rtl(self._lang) else Qt.LayoutDirection.LeftToRight)
         upd_top.setStyleSheet("background: transparent; border: none;")
         ut_lay = QHBoxLayout(upd_top)
         ut_lay.setContentsMargins(0, 0, 0, 0)
@@ -714,15 +731,15 @@ class PilotSettingsWindow(QWidget):
         ut_col = QVBoxLayout()
         ut_col.setContentsMargins(0, 0, 0, 0)
         ut_col.setSpacing(2)
-        self.upd_title_lbl = QLabel(f"التحديثات · الإصدار v{__version__}", upd_top)
+        self.upd_title_lbl = QLabel(t("upd_title", self._lang, ver=__version__), upd_top)
         self.upd_title_lbl.setStyleSheet("color: #F5F5F7; font-size: 12px; font-weight: 600; background: transparent;")
         ut_col.addWidget(self.upd_title_lbl)
-        self.upd_status_lbl = QLabel("التحقق التلقائي مفعّل", upd_top)
+        self.upd_status_lbl = QLabel(t("upd_auto_on", self._lang), upd_top)
         self.upd_status_lbl.setStyleSheet("color: rgba(235, 235, 245, 0.55); font-size: 10px; background: transparent;")
         ut_col.addWidget(self.upd_status_lbl)
         ut_lay.addLayout(ut_col, 1)
 
-        self.upd_action_btn = QPushButton("  فحص التحديثات", upd_top)
+        self.upd_action_btn = QPushButton(t("upd_check_btn", self._lang), upd_top)
         self.upd_action_btn.setIcon(svg_icon("refresh", 13, "#F5F5F7"))
         self.upd_action_btn.setIconSize(QSize(13, 13))
         self.upd_action_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -757,19 +774,19 @@ class PilotSettingsWindow(QWidget):
         upd_group.add_row(upd_top_wrap, pady=8)
         upd_group.add_row(
             self._switch_row(
-                "تحديث تلقائي في الخلفية",
+                t("upd_auto_bg", self._lang),
                 bool(self.config.get("updates", "auto_download", default=True)),
                 self._on_auto_update_toggled,
-                sub_text="تحميل التحديثات تلقائياً وتطبيقها بسلاسة عند الإغلاق أو بضغطة زر",
+                sub_text=t("upd_auto_bg_sub", self._lang),
             ),
             pady=7,
         )
         upd_group.add_row(
             self._switch_row(
-                "إحصائيات الاستخدام المجهولة",
+                t("upd_telemetry", self._lang),
                 bool(self.config.get("updates", "telemetry_enabled", default=True)),
                 self._on_telemetry_toggled,
-                sub_text="إرسال رقم إصدار مجهول فقط لمعرفة عدد المستخدمين النشطين",
+                sub_text=t("upd_telemetry_sub", self._lang),
             ),
             pady=7,
         )
@@ -789,7 +806,7 @@ class PilotSettingsWindow(QWidget):
         st_lay = QHBoxLayout(startup_card)
         st_lay.setContentsMargins(12, 6, 12, 6)
         st_lay.setSpacing(10)
-        st_lbl = QLabel("التشغيل مع الويندوز", startup_card)
+        st_lbl = QLabel(t("startup_label", self._lang), startup_card)
         st_lbl.setStyleSheet("color: rgba(235, 235, 245, 0.85); font-size: 11.5px; border: none; background: transparent;")
         st_lay.addWidget(st_lbl)
         self.startup_sw = GlassSwitch(self._startup_on, startup_card)
@@ -797,7 +814,7 @@ class PilotSettingsWindow(QWidget):
         st_lay.addWidget(self.startup_sw)
         bot.addWidget(startup_card, 1)
 
-        stop_btn = QPushButton("  إيقاف الطوارئ (F12)", page)
+        stop_btn = QPushButton(t("emergency_stop", self._lang), page)
         stop_btn.setIcon(svg_icon("shield_off", 14, "#FF6961"))
         stop_btn.setIconSize(QSize(14, 14))
         stop_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1462,6 +1479,20 @@ class PilotSettingsWindow(QWidget):
             f"QPushButton:hover {{ background: rgba(255, 255, 255, 0.14); }}"
         )
 
+    def _toggle_language(self) -> None:
+        import subprocess
+
+        new_lang = "en" if self._lang == "ar" else "ar"
+        self.config.set(new_lang, "ui", "language")
+        # Relaunch cleanly so every tab, tray item, and RTL/LTR direction updates immediately
+        creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
+        if getattr(sys, "frozen", False):
+            cmd = [sys.executable]
+        else:
+            cmd = [sys.executable, str(os.path.abspath(sys.argv[0]))]
+        subprocess.Popen(cmd, creationflags=creation_flags, close_fds=True)
+        QTimer.singleShot(150, self._quit_app)
+
     def _toggle_pin(self) -> None:
         self._pinned = not self._pinned
         self.config.set(self._pinned, "ui", "always_on_top")
@@ -1952,19 +1983,23 @@ class PilotSettingsWindow(QWidget):
             "QMenu::separator { height: 1px; background: rgba(255, 255, 255, 0.10); margin: 4px 8px; }"
         )
 
-        act_open = menu.addAction("فتح الإعدادات")
+        act_open = menu.addAction(t("tray_open", self._lang))
         act_open.triggered.connect(self._show_from_tray)
 
-        act_hud = menu.addAction("إظهار / طي الكبسولة (Ctrl+Alt+Space)")
+        act_hud = menu.addAction(t("tray_hud", self._lang))
         act_hud.triggered.connect(self.hud.toggle)
 
-        act_pause = menu.addAction("إيقاف مؤقت / استئناف (Esc×2)")
+        act_pause = menu.addAction(t("tray_pause", self._lang))
         act_pause.triggered.connect(self._toggle_pause)
 
         menu.addSeparator()
 
         self._tray_mode_actions: dict[str, QAction] = {}
-        for mkey, mlabel in [("full_control", "تحكم كامل"), ("view_only", "مشاهدة فقط"), ("off", "إيقاف")]:
+        for mkey, mlabel in [
+            ("full_control", t("mode_full", self._lang)),
+            ("view_only", t("mode_view", self._lang)),
+            ("off", t("mode_off", self._lang)),
+        ]:
             a = menu.addAction(mlabel)
             a.setCheckable(True)
             a.triggered.connect(lambda _c=False, m=mkey: self._set_mode(m))
@@ -1972,13 +2007,13 @@ class PilotSettingsWindow(QWidget):
         self._refresh_tray_checks()
 
         menu.addSeparator()
-        act_check_upd = menu.addAction("التحقق من التحديثات")
+        act_check_upd = menu.addAction(t("tray_updates", self._lang))
         act_check_upd.triggered.connect(self._check_updates_from_tray)
 
-        act_stop = menu.addAction("إيقاف الطوارئ (F12)")
+        act_stop = menu.addAction(t("tray_stop", self._lang))
         act_stop.triggered.connect(self._emergency_stop)
 
-        act_quit = menu.addAction("إنهاء البرنامج")
+        act_quit = menu.addAction(t("tray_quit", self._lang))
         act_quit.triggered.connect(self._quit_app)
 
         self._tray.setContextMenu(menu)

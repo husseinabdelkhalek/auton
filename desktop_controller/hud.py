@@ -27,6 +27,7 @@ from PyQt6.QtWidgets import (
 
 from .commands import clipboard_get
 from .config import SCREENSHOT_DIR, ConfigManager
+from .i18n import get_lang, t
 from .icons_svg import svg_icon, svg_pixmap
 from .steering import SteeringBroker
 from .win_acrylic import enable_acrylic, make_tool_window, set_acrylic_drag_mode
@@ -417,7 +418,7 @@ class PilotHUD(QWidget):
         c_lay.addWidget(self.c_ai_btn)
 
         self.c_input = _SmartInputEdit(self._try_paste_image_from_clipboard, self.compact_page)
-        self.c_input.setPlaceholderText("اسأل Auton أو الصق صورة...")
+        self.c_input.setPlaceholderText(t("hud_placeholder_img", get_lang(self.config)))
         self.c_input.setStyleSheet(
             "QLineEdit { background: transparent; border: none; color: #F5F5F7; font-size: 11.5px; padding: 1px 2px; }"
         )
@@ -995,30 +996,35 @@ class PilotHUD(QWidget):
         row_lay.setContentsMargins(0, 1, 0, 1)
         row_lay.setSpacing(0)
 
+        lang = get_lang(self.config)
         card = QFrame(row_wrap)
         if role == "user":
-            sender_lbl_txt = f"أنت  ·  {ts}" if ts else "أنت"
+            you_lbl = t("sender_you", lang)
+            sender_lbl_txt = f"{you_lbl}  ·  {ts}" if ts else you_lbl
             sender_col = "#64D2FF"
             card.setStyleSheet(
                 "QFrame { background: rgba(10, 132, 255, 0.22); border: 1px solid rgba(10, 132, 255, 0.45);"
                 "border-radius: 12px; border-bottom-right-radius: 4px; }"
             )
         elif role == "answer":
-            sender_lbl_txt = f"إجابتك  ·  {ts}" if ts else "إجابتك"
+            ans_lbl = t("sender_answer", lang)
+            sender_lbl_txt = f"{ans_lbl}  ·  {ts}" if ts else ans_lbl
             sender_col = "#30D158"
             card.setStyleSheet(
                 "QFrame { background: rgba(48, 209, 88, 0.14); border: 1px solid rgba(48, 209, 88, 0.34);"
                 "border-radius: 12px; border-bottom-right-radius: 4px; }"
             )
         elif role == "question":
-            sender_lbl_txt = f"سؤال من Auton  ·  {ts}" if ts else "سؤال من Auton"
+            q_lbl = t("sender_question", lang)
+            sender_lbl_txt = f"{q_lbl}  ·  {ts}" if ts else q_lbl
             sender_col = "#FFD60A"
             card.setStyleSheet(
                 "QFrame { background: rgba(255, 214, 10, 0.10); border: 1px solid rgba(255, 214, 10, 0.28);"
                 "border-radius: 12px; border-bottom-left-radius: 4px; }"
             )
         else:
-            sender_lbl_txt = f"Auton  ·  {ts}" if ts else "Auton"
+            ai_lbl = t("sender_ai", lang)
+            sender_lbl_txt = f"{ai_lbl}  ·  {ts}" if ts else ai_lbl
             sender_col = "#30D158"
             card.setStyleSheet(
                 "QFrame { background: rgba(255, 255, 255, 0.065); border: 1px solid rgba(255, 255, 255, 0.13);"
@@ -1157,17 +1163,18 @@ class PilotHUD(QWidget):
             compact_txt = "خلصت ✓"
         else:
             dot_col, working = "#32D74B", False
-            compact_txt = "Auton  ·  جاهز"
+            compact_txt = t("hud_ready", get_lang(self.config))
 
+        lang = get_lang(self.config)
         self.c_dot.set_status(dot_col, working=working)
         self.e_dot.set_status(dot_col, working=working)
         if state in ("working", "done", "asking", "paused") or self.config.mode == "off":
             self.c_status_lbl.setText(compact_txt)
             self.c_status_lbl.show()
-            self.c_input.setPlaceholderText("أضف توجيه..." if state == "working" else "اسأل Auton...")
+            self.c_input.setPlaceholderText(t("hud_placeholder_steer", lang) if state == "working" else t("hud_placeholder", lang))
         else:
             self.c_status_lbl.hide()
-            self.c_input.setPlaceholderText("اسأل Auton أو ابعت أمر...")
+            self.c_input.setPlaceholderText(t("hud_placeholder", lang))
 
         pause_icon = "play" if paused else "pause"
         self.c_pause_btn.setIcon(svg_icon(pause_icon, 13, "#FFD60A" if paused else "#EBEBF5"))
@@ -1205,7 +1212,7 @@ class PilotHUD(QWidget):
         self._guide_border = imode == "guide" and pq is None and state != "done"
 
         if imode == "guide":
-            self.e_mode_btn.setText("إرشاد")
+            self.e_mode_btn.setText(t("hud_mode_guide", lang))
             self.e_mode_btn.setIcon(svg_icon("compass", 12, "#F5B446"))
             self.e_mode_btn.setStyleSheet(
                 "QPushButton { color: #F5B446; background: rgba(245, 180, 70, 0.13);"
@@ -1214,7 +1221,7 @@ class PilotHUD(QWidget):
                 "QPushButton:hover { background: rgba(245, 180, 70, 0.22); }"
             )
         else:
-            self.e_mode_btn.setText("تلقائي")
+            self.e_mode_btn.setText(t("hud_mode_auto", lang))
             self.e_mode_btn.setIcon(svg_icon("pilot", 12, "#EBEBF5"))
             self.e_mode_btn.setStyleSheet(
                 "QPushButton { color: rgba(235, 235, 245, 0.84); background: rgba(255, 255, 255, 0.07);"

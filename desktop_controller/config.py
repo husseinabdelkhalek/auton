@@ -80,6 +80,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "ui": {
         "always_on_top": False,
         "compact_mode": False,
+        "language": "ar",  # "ar" | "en"
     },
     "updates": {
         "server_url": "https://antigravity-pilot-updates.hussianabdk577.workers.dev",
