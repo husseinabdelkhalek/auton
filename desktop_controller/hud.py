@@ -444,11 +444,14 @@ class PilotHUD(QWidget):
         self._compact_w = new_w
         self._float_above_taskbar = new_float
 
-        target = self._target_rect(False, gap=gap)
         cur = self.geometry()
-        if cur != target:
-            self.setFixedSize(target.size())
-            self.move(target.topLeft())
+        # Only reposition if we actually overlap the taskbar icons/tray or need to resize/unfloat
+        overlaps = (not new_float) and (cur.left() < gap_l or cur.right() > gap_r)
+        if overlaps or cur.width() != new_w or new_float != (cur.top() < screen.availableGeometry().bottom()):
+            target = self._target_rect(False, gap=gap)
+            if cur != target:
+                self.setFixedSize(target.size())
+                self.move(target.topLeft())
 
     def set_position_mode(self, mode: str) -> None:
         m = mode.strip().lower()
@@ -522,8 +525,16 @@ class PilotHUD(QWidget):
         # ---- Page 0: Compact Frosted Capsule (with inline prompt input right on taskbar!) ----
         self.compact_page = QWidget(self)
         c_lay = QHBoxLayout(self.compact_page)
-        c_lay.setContentsMargins(10, 4, 6, 4)
-        c_lay.setSpacing(6)
+        c_lay.setContentsMargins(6, 4, 6, 4)
+        c_lay.setSpacing(5)
+
+        self.c_grip = QLabel("⋮⋮", self.compact_page)
+        self.c_grip.setFixedWidth(14)
+        self.c_grip.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.c_grip.setCursor(Qt.CursorShape.SizeAllCursor)
+        self.c_grip.setToolTip("اسحب لنقل الكبسولة لأي مكان")
+        self.c_grip.setStyleSheet("color: rgba(235, 235, 245, 0.35); font-size: 12px; background: transparent;")
+        c_lay.addWidget(self.c_grip)
 
         self.c_dot = StatusDot(self.compact_page)
         c_lay.addWidget(self.c_dot)
@@ -849,12 +860,44 @@ class PilotHUD(QWidget):
     # ---- Dragging & Click-to-Expand ----
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
-            if not self._expanded or event.position().y() <= 46:
+            if not self._expanded or event.position().y() <= 52:
                 self._press_global = event.globalPosition().toPoint()
                 self._drag_offset = self._press_global - self.pos()
                 self._moved_during_press = False
                 set_acrylic_drag_mode(int(self.winId()), True, tint_abgr=_HUD_TINT_ABGR)
+                # Use native Windows 11 OS drag for 144Hz zero-lag movement
+                wh = self.windowHandle()
+                if wh is not None and wh.startSystemMove():
+                    self._moved_during_press = True
+                    QTimer.singleShot(60, self._finish_system_drag)
+                    event.accept()
+                    return
         super().mousePressEvent(event)
+
+    def _finish_system_drag(self) -> None:
+        """Restore frosted acrylic and save new position after native OS drag ends."""
+        set_acrylic_drag_mode(int(self.winId()), False, tint_abgr=_HUD_TINT_ABGR)
+        self._drag_offset = None
+        self._press_global = None
+        screen = QApplication.primaryScreen()
+        if not screen:
+            return
+        avail = screen.availableGeometry()
+        if not self._expanded:
+            if self.y() >= avail.bottom() - 24:
+                self._position_mode = "taskbar"
+                self._float_above_taskbar = False
+                self._taskbar_x = self.x()
+                self.config.set("taskbar", "hud", "position")
+                self.config.set(int(self._taskbar_x), "hud", "taskbar_x")
+            else:
+                self._position_mode = "top_right"
+                self._right_x = self.x() + self.width()
+                self._top_y = self.y()
+                self.config.set("top_right", "hud", "position")
+        else:
+            self._right_x = self.x() + self.width()
+            self._top_y = self.y()
 
     def showEvent(self, event) -> None:
         super().showEvent(event)

@@ -94,11 +94,11 @@ def enable_acrylic(hwnd: int, tint_abgr: int = 0xA81D1A19, round_small: bool = F
 
 
 def set_acrylic_drag_mode(hwnd: int, dragging: bool, tint_abgr: int = 0xA81D1A19) -> None:
-    """Temporarily switch Acrylic -> BlurBehind during window dragging to keep motion butter-smooth on Win11."""
+    """Temporarily switch Acrylic -> flat TransparentGradient during drag for 144Hz zero-lag motion on Win11."""
     if not hwnd:
         return
     if dragging:
-        _set_accent(hwnd, ACCENT_ENABLE_BLURBEHIND, 2, tint_abgr)
+        _set_accent(hwnd, ACCENT_ENABLE_TRANSPARENTGRADIENT, 2, 0xCC1D1A19)
     else:
         _set_accent(hwnd, ACCENT_ENABLE_ACRYLICBLURBEHIND, 2, tint_abgr)
 

@@ -1755,6 +1755,14 @@ class PilotSettingsWindow(QWidget):
         self._on_hud_submit(clean)
 
     def _on_hud_submit(self, text: str, images: list[str] | None = None) -> None:
+        try:
+            self._on_hud_submit_inner(text, images)
+        except Exception as exc:
+            self._append_log("error", f"HUD submit error: {exc}")
+            self.steering.add_timeline("warn", f"حدث خطأ أثناء إرسال الأمر: {exc}")
+            self.steering.set_status("idle", step="جاهز للأوامر")
+
+    def _on_hud_submit_inner(self, text: str, images: list[str] | None = None) -> None:
         imgs = [str(p).strip() for p in (images or []) if str(p).strip()]
         if self.config.mode == "off":
             self.steering.add_timeline("warn", "وضع التحكم متوقف حالياً. فعّل (تحكم كامل) أو (مشاهدة فقط) أولاً.")

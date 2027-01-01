@@ -8,6 +8,7 @@ background without opening their desktop/IDE apps.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -18,6 +19,7 @@ from .config import ConfigManager
 from .steering import SteeringBroker
 
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+_ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 
 @dataclass(frozen=True)
@@ -52,7 +54,7 @@ CLI_SPECS: tuple[CliToolSpec, ...] = (
         badge="OC",
         label="OpenCode (CLI)",
         executables=("opencode.cmd", "opencode.exe", "opencode"),
-        build_args=lambda exe, prompt: [exe, "run", prompt],
+        build_args=lambda exe, prompt: [exe, "run", "--auto", prompt],
     ),
     CliToolSpec(
         backend_id="claude_cli",
@@ -167,8 +169,7 @@ class ExternalCliRunner:
             self._running = True
             self._active_spec = spec
 
-        self.steering.set_goal(prompt[:80])
-        self.steering.set_status("working", f"جاري التنفيذ عبر {spec.label}...")
+        self.steering.set_status("working", step=f"جاري التنفيذ عبر {spec.label}...", goal=prompt[:80], source=spec.backend_id)
         self.steering.add_timeline("user", (text or "[صورة مرفقة]")[:240])
         if self._on_log:
             self._on_log("action", f"Headless {spec.label} started: {prompt[:60]}")
@@ -192,6 +193,7 @@ class ExternalCliRunner:
 
             proc = subprocess.Popen(
                 args,
+                stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
@@ -205,12 +207,12 @@ class ExternalCliRunner:
 
             assert proc.stdout is not None
             for raw_line in proc.stdout:
-                line = raw_line.strip()
+                line = _ANSI_RE.sub("", raw_line).strip()
                 if not line:
                     continue
                 collected.append(line)
-                if len(collected) <= 4 or len(collected) % 4 == 0:
-                    self.steering.set_status("working", f"{spec.label} · {line[:55]}")
+                if len(collected) <= 4 or len(collected) % 3 == 0:
+                    self.steering.set_status("working", step=f"{spec.label} · {line[:55]}")
 
             rc = proc.wait()
             final_text = "\n".join(collected[-25:]).strip()
