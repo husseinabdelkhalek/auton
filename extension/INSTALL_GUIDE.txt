@@ -1,0 +1,26 @@
+=========================================================
+  Auton Browser Bridge — طريقة تثبيت إضافة المتصفح (مجاناً)
+=========================================================
+
+الخطوات (في 30 ثانية بدون Chrome Web Store):
+
+1. افتح صفحة الإضافات في متصفحك:
+   - Chrome :  chrome://extensions
+   - Brave  :  brave://extensions
+   - Edge   :  edge://extensions
+
+2. فعّل «وضع المطوّر / Developer mode» من الزاوية العلوية.
+
+3. اضغط «تحميل إضافة غير مضغوطة / Load unpacked»
+   واختار هذا المجلد (extension) — أو اسحب المجلد وارميه مباشرة داخل الصفحة.
+
+4. هتظهر الإضافة باسم "Auton Browser Bridge" وعليها علامة ON الخضراء
+   وهتتصل تلقائياً بتطبيق Auton على جهازك فقط (127.0.0.1:47892).
+
+---------------------------------------------------------
+English Quick Steps:
+1. Open chrome://extensions (or brave://extensions / edge://extensions).
+2. Enable "Developer mode" in the top corner.
+3. Click "Load unpacked" and select this "extension" folder.
+4. Done! The extension connects automatically to Auton locally.
+=========================================================

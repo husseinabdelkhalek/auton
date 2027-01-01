@@ -1,0 +1,28 @@
+# Python & Virtual Environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Build & Packaging Outputs
+build/
+dist/
+*.spec
+
+# Local User Secrets, State & Captures (auto-generated per user)
+config.json
+.env.release
+app_memory.json
+user_memory.json
+captures/
+skills_store/
+*.log
+*.tmp
+
+# Cloudflare Worker local dev artifacts
+update_server/node_modules/
+update_server/.wrangler/
+
+# Windows Shortcuts with machine-specific paths
+*.lnk

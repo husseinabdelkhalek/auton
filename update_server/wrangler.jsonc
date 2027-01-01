@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "antigravity-pilot-updates",
+  "main": "src/worker.js",
+  "compatibility_date": "2027-01-01",
+  "workers_dev": true,
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "antigravity-pilot-db",
+      "database_id": "08b94adf-6849-4a36-9c1c-e5ec5a01e113"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+[project]
+name = "auton-desktop"
+version = "0.3.0"
+description = "Auton — Universal frosted-glass Windows AI desktop controller, multi-AI switcher, and MCP server"
+requires-python = ">=3.10"
+dependencies = [
+    "mcp>=1.2.0",
+    "mss>=9.0.1",
+    "pillow>=10.0.0",
+    "pystray>=0.19.5",
+    "uiautomation>=2.0.20",
+    "pywin32>=306",
+    "PyQt6>=6.6.0",
+    "sounddevice>=0.5.0",
+    "numpy>=1.26.0",
+    "websockets>=14.0",
+]

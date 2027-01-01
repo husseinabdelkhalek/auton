@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>Antigravity Pilot Bridge</title>
+  <style>
+    * { box-sizing: border-box; font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif; }
+    body {
+      margin: 0; padding: 14px; width: 270px;
+      background: #1C1B1A; color: #F5F5F7;
+    }
+    .hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .title { font-size: 13px; font-weight: 600; letter-spacing: 0.1px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 10px;
+      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: #8E8E93; }
+    .dot.on { background: #32D74B; }
+    label { display: block; font-size: 11px; color: rgba(235,235,245,0.68); margin: 8px 0 4px; }
+    input {
+      width: 100%; padding: 6px 9px; border-radius: 8px; font-size: 12px;
+      background: rgba(0,0,0,0.34); color: #F5F5F7;
+      border: 1px solid rgba(255,255,255,0.14); outline: none;
+    }
+    input:focus { border-color: rgba(255,255,255,0.34); }
+    button {
+      margin-top: 12px; width: 100%; padding: 7px 10px; border-radius: 9px;
+      border: none; cursor: pointer; font-size: 12px; font-weight: 600;
+      background: rgba(255,255,255,0.9); color: #141416;
+    }
+    button:hover { background: #FFFFFF; }
+    .note { margin-top: 8px; font-size: 10.5px; color: rgba(235,235,245,0.55); line-height: 1.45; }
+  </style>
+</head>
+<body>
+  <div class="hdr">
+    <div class="title">Antigravity Pilot</div>
+    <div class="pill"><span id="dot" class="dot"></span><span id="status">غير متصل</span></div>
+  </div>
+  <label for="port">منفذ الجسر المحلي (127.0.0.1)</label>
+  <input id="port" type="number" value="47892" />
+  <label for="token">رمز الأمان (اختياري)</label>
+  <input id="token" type="password" placeholder="يُترك فارغاً للاتصال المحلي التلقائي" />
+  <button id="saveBtn">حفظ وإعادة الاتصال</button>
+  <div id="err" class="note">يتحكم في التبويبات المفتوحة مباشرةً بدون Debug Port.</div>
+  <script src="popup.js"></script>
+</body>
+</html>
